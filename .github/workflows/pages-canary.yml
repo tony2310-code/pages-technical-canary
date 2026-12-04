@@ -1,0 +1,102 @@
+name: One-shot technical Pages test
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: one-shot-technical-pages-01
+  cancel-in-progress: false
+jobs:
+  bounded:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'tony2310-code/pages-technical-canary' && github.repository_id == '1483377019' && github.actor == 'tony2310-code' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - name: Exact synthetic commit and one explicit Pages build request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, os, re, time, urllib.request
+          from datetime import datetime, timezone, timedelta
+          repo='tony2310-code/pages-technical-canary'
+          api_root='/repos/'+repo
+          repo_id=1483377019
+          expected={'baseline': 'PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9ImVuIj4KPG1ldGEgY2hhcnNldD0idXRmLTgiPgo8bWV0YSBuYW1lPSJyb2JvdHMiIGNvbnRlbnQ9Im5vaW5kZXgsbm9mb2xsb3ciPgo8bWV0YSBuYW1lPSJ2aWV3cG9ydCIgY29udGVudD0id2lkdGg9ZGV2aWNlLXdpZHRoLCBpbml0aWFsLXNjYWxlPTEiPgo8dGl0bGU+VGVjaG5pY2FsIHRlc3RpbmcgZW52aXJvbm1lbnQ8L3RpdGxlPgo8aDE+VGVjaG5pY2FsIHRlc3RpbmcgZW52aXJvbm1lbnQ8L2gxPgo8cD5GaWN0aW9uYWwgcGxhY2Vob2xkZXIgb25seS4gSW5pdGlhbCBjb250cm9sIHZlcnNpb24uPC9wPgo8L2h0bWw+Cg==', 'index': 'PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9ImVuIj4KPG1ldGEgY2hhcnNldD0idXRmLTgiPgo8bWV0YSBuYW1lPSJyb2JvdHMiIGNvbnRlbnQ9Im5vaW5kZXgsbm9mb2xsb3ciPgo8bWV0YSBuYW1lPSJ2aWV3cG9ydCIgY29udGVudD0id2lkdGg9ZGV2aWNlLXdpZHRoLCBpbml0aWFsLXNjYWxlPTEiPgo8dGl0bGU+VGVjaG5pY2FsIHRlc3RpbmcgZW52aXJvbm1lbnQ8L3RpdGxlPgo8aDE+VGVjaG5pY2FsIHRlc3RpbmcgZW52aXJvbm1lbnQ8L2gxPgo8cD5GaWN0aW9uYWwgcGxhY2Vob2xkZXIgb25seS4gQ29udHJvbGxlZCBhY2NlcHRhbmNlIHZlcnNpb24gMDEuPC9wPgo8cD48YSBocmVmPSJwcm9iZS50eHQiPlN5bnRoZXRpYyB2ZXJpZmljYXRpb24gbWFya2VyPC9hPjwvcD4KPC9odG1sPgo=', 'probe': 'RmljdGlvbmFsIHRlY2huaWNhbCBhY2NlcHRhbmNlIG1hcmtlciAwMS4K'}
+          armed_begin='2026-12-04T10:52:13.385+00:00'
+          armed_end='2026-12-04T11:10:13.385+00:00'
+          init=os.environ.get('GITHUB_SHA','')
+          run=os.environ.get('GITHUB_RUN_ID','')
+          if not re.fullmatch(r'[a-f0-9]{40}',init) or not re.fullmatch(r'[0-9]{8,16}',run) or os.environ.get('GITHUB_RUN_ATTEMPT')!='1' or os.environ.get('GITHUB_WORKFLOW_REF')!=repo+'/.github/workflows/pages-canary.yml@refs/heads/main':
+            raise SystemExit('HOLD: scope or workflow reference drift')
+          def utc(): return datetime.now(timezone.utc)
+          def window():
+            a,b=map(datetime.fromisoformat,(armed_begin,armed_end))
+            if not(a.utcoffset()==b.utcoffset()==timedelta() and a<=utc()<b and b-a<=timedelta(minutes=20)):raise SystemExit('HOLD: outside exact effect window')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self,*args,**kwargs): return None
+          req=urllib.request.build_opener(NoRedirect)
+          hdr={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2026-03-10','Content-Type':'application/json','User-Agent':'synthetic-pages-fixture'}
+          def ap(path,method='GET',body=None):
+            wire=None if body is None else json.dumps(body).encode()
+            request=urllib.request.Request('https://api.github.com'+path,headers=hdr,data=wire,method=method)
+            with req.open(request,timeout=8) as r:return r.status,json.load(r)
+          def get(path):return ap(api_root+path)[1]
+          def head():
+            x=get('/git/ref/heads/main')
+            if x['ref']!='refs/heads/main':raise SystemExit('HOLD: wrong ref')
+            return x['object']['sha']
+          def safe_site():
+            i=get(''); p=get('/pages')
+            if i['id']!=repo_id or i['private'] or not i['has_pages'] or i['default_branch']!='main' or p['cname'] or p.get('build_type')!='legacy' or p.get('source')!={'branch':'main','path':'/'} or p.get('html_url')!='https://tony2310-code.github.io/pages-technical-canary/':
+              raise SystemExit('HOLD: fixture identity or branch-source drift')
+          def immutable_build(b):
+            href=b.get('url','');m=re.fullmatch('https://api.github.com'+re.escape(api_root)+r'/pages/builds/([0-9]+)',href)
+            return m.group(1) if m else None
+          def read_file(path,oid):
+            b=get('/contents/'+path+'?ref='+oid)
+            return ''.join(b['content'].split())
+          window(); safe_site()
+          initial=get('/pages/builds?per_page=15')
+          if not initial or any(i['status'] not in ('built','errored') or not immutable_build(i) for i in initial):
+            raise SystemExit('HOLD: baseline missing, ambiguous or nonterminal')
+          if head()!=init or read_file('index.html',init)!=expected['baseline']:
+            raise SystemExit('HOLD: pinned main or baseline bytes drift')
+          before={immutable_build(i) for i in initial}
+          files={'index.html':expected['index'],'probe.txt':expected['probe']}
+          payload={'branch':{'repositoryNameWithOwner':repo,'branchName':'main'},'expectedHeadOid':init,'message':{'headline':'Fictional technical test '+run},'fileChanges':{'additions':[{'path':p,'contents':b} for p,b in files.items()]}}
+          query='mutation($i:CreateCommitOnBranchInput!){createCommitOnBranch(input:$i){commit{oid}}}'
+          window()
+          sc,m=ap('/graphql','POST',{'query':query,'variables':{'i':payload}})
+          if sc!=200 or m.get('errors'):raise SystemExit('HOLD: guarded mutation not accepted; no retry')
+          sha=m['data']['createCommitOnBranch']['commit']['oid']
+          if not re.fullmatch(r'[a-f0-9]{40}',sha):raise SystemExit('HOLD: malformed accepted commit')
+          info=get('/commits/'+sha)
+          if [p['sha'] for p in info['parents']]!=[init] or sorted((f['filename'],f['status']) for f in info['files'])!=[('index.html','modified'),('probe.txt','added')] or head()!=sha or any(read_file(p,sha)!=b for p,b in files.items()):
+            raise SystemExit('HOLD: exact synthetic path/head check failed')
+          safe_site(); window()
+          if head()!=sha:raise SystemExit('HOLD: main changed before build')
+          at=utc()
+          st,out=ap(api_root+'/pages/builds','POST')
+          if st!=201:raise SystemExit('HOLD: build request not confirmed; never retry')
+          print(json.dumps({'checkpoint':'explicit-pages-build-accepted','head':sha,'parent':init,'run':run,'http':st,'request_utc':at.isoformat(),'return_status':out.get('status')}),flush=True)
+          for _ in range(14):
+            if head()!=sha:raise SystemExit('HOLD: main changed during provider observation')
+            values=get('/pages/builds?per_page=15')
+            unseen=[(immutable_build(v),v) for v in values if immutable_build(v) not in before]
+            if any(v.get('commit') not in (None,sha) for id,v in unseen):raise SystemExit('HOLD: unexpected second head at provider')
+            exact=[(id,v) for id,v in unseen if v.get('commit')==sha]
+            if len(exact)>1 or any(not id for id,v in unseen):raise SystemExit('HOLD: ambiguous new provider builds')
+            if exact:
+              id,v=exact[0]
+              got=get('/pages/builds/'+id)
+              if got.get('commit')!=sha or immutable_build(got)!=id:raise SystemExit('HOLD: immutable build does not match')
+              if got.get('status')=='errored':raise SystemExit('HOLD: provider build errored')
+              if got.get('status')=='built':
+                print(json.dumps({'checkpoint':'immutable-pages-build-built','head':sha,'build_id':id,'run':run,'status':'built','provider_created_at':got.get('created_at'),'provider_updated_at':got.get('updated_at'),'sha256':{p:hashlib.sha256(base64.b64decode(b)).hexdigest() for p,b in files.items()}}),flush=True)
+                break
+            time.sleep(4)
+          else:raise SystemExit('HOLD: no immutable built receipt in bounded window; no second request')
+          PY
