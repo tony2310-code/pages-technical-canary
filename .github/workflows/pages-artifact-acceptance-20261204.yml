@@ -1,0 +1,87 @@
+name: Fictional Pages artifact acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact independently recorded fixture commit
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: fictional-pages-artifact-20261204
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository_id == '1483377019' && github.repository == 'tony2310-code/pages-technical-canary' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_number == 1 && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - name: Assemble and hash only fictional files
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_WORKFLOW_REF" == 'tony2310-code/pages-technical-canary/.github/workflows/pages-artifact-acceptance-20261204.yml@refs/heads/main' ]]
+          now=$(date -u +%s)
+          (( now >= $(date -ud '2026-12-04T11:06:22Z' +%s) && now < $(date -ud '2026-12-04T13:00:00Z' +%s) ))
+          dir=$(mktemp -d)
+          printf '<!doctype html>\n<html lang="en"><meta charset="utf-8"><title>Fictional technical testing environment</title><h1>Fictional technical testing environment</h1><p>Placeholder only. No production content.</p><pre>CANARY-20261204-C7B02AC\ncommit=%s\nrun=%s</pre></html>\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$dir/index.html"
+          printf 'Fictional placeholder CANARY-20261204-C7B02AC\ncommit=%s\nrun=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$dir/probe-c7b02ac-20261204.txt"
+          (cd "$dir" && tar --format=ustar --owner=0 --group=0 -cf "$RUNNER_TEMP/artifact.tar" index.html probe-c7b02ac-20261204.txt && sha256sum index.html probe-c7b02ac-20261204.txt "$RUNNER_TEMP/artifact.tar")
+      - name: Upload exactly one immutable Pages artifact
+        id: upload
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: false
+  deploy:
+    needs: build
+    if: github.repository_id == '1483377019' && github.repository == 'tony2310-code/pages-technical-canary' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_number == 1 && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Reconfirm exact origin and bounded window
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_WORKFLOW_REF" == 'tony2310-code/pages-technical-canary/.github/workflows/pages-artifact-acceptance-20261204.yml@refs/heads/main' ]]
+          now=$(date -u +%s)
+          (( now >= $(date -ud '2026-12-04T11:06:22Z' +%s) && now < $(date -ud '2026-12-04T13:00:00Z' +%s) ))
+      - name: Bind native artifact metadata before effect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.build.outputs.artifact_digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$ARTIFACT_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" |
+          jq -e --arg id "$ARTIFACT_ID" --arg digest "sha256:$ARTIFACT_DIGEST" --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" '
+            .total_count == 1 and (.artifacts | length == 1) and
+            (.artifacts[0] | .name == "github-pages" and (.id | tostring) == $id and .digest == $digest and .expired == false and
+                (.workflow_run | (.id | tostring) == $run and .repository_id == 1483377019 and .head_repository_id == 1483377019 and .head_branch == "main" and .head_sha == $sha))'
+      - name: Deploy one artifact from this exact workflow run
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+        with:
+          artifact_name: github-pages
+          timeout: 300000
